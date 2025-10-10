@@ -17,26 +17,43 @@ class TVPlusApp {
         this.serverHealth = 'connecting';
         this.lastPingTime = 0;
         
-        this.loadUserAndRoomData();
         this.init();
     }
 
-    loadUserAndRoomData() {
+    async loadUserAndRoomData() {
         // Load user data from localStorage
         const storedUser = localStorage.getItem('tvPlusUser');
         if (storedUser) {
             this.userData = JSON.parse(storedUser);
             this.userId = this.userData.userId;
+            
+            // Verify user exists in backend
+            try {
+                const response = await fetch('/api/users/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: this.userId })
+                });
+                
+                if (!response.ok) {
+                    // User doesn't exist in backend, redirect to login
+                    this.redirectToLogin();
+                    return;
+                }
+                
+                const userData = await response.json();
+                this.userData = userData;
+                this.userId = userData.user_id;
+                localStorage.setItem('tvPlusUser', JSON.stringify(userData));
+            } catch (error) {
+                console.error('Error verifying user:', error);
+                this.redirectToLogin();
+                return;
+            }
         } else {
-            // Create temporary user for testing
-            this.userData = {
-                userId: 'user_' + Math.random().toString(36).substr(2, 9),
-                name: 'Kullanıcı',
-                avatar: '👤'
-            };
-            this.userId = this.userData.userId;
-            localStorage.setItem('tvPlusUser', JSON.stringify(this.userData));
-            console.log('Created temporary user:', this.userId);
+            // No user data, redirect to login
+            this.redirectToLogin();
+            return;
         }
 
         // Load room data from localStorage
@@ -45,21 +62,64 @@ class TVPlusApp {
             this.roomData = JSON.parse(storedRoom);
             this.roomId = this.roomData.roomId;
             this.isHost = this.roomData.isHost;
+            
+            // Verify room exists in backend
+            try {
+                const response = await fetch(`/rooms/${this.roomId}/summary`);
+                if (!response.ok) {
+                    // Room doesn't exist, try to use default room R1
+                    console.log('Room not found, trying default room R1');
+                    const defaultResponse = await fetch('/rooms/R1/summary');
+                    if (defaultResponse.ok) {
+                        const roomSummary = await defaultResponse.json();
+                        this.roomData = {
+                            roomId: 'R1',
+                            title: roomSummary.title || 'Friday Movie Night',
+                            isHost: roomSummary.host_id === this.userId
+                        };
+                        this.roomId = 'R1';
+                        this.isHost = this.roomData.isHost;
+                        localStorage.setItem('tvPlusRoom', JSON.stringify(this.roomData));
+                    } else {
+                        this.redirectToRoomSelection();
+                        return;
+                    }
+                } else {
+                    const roomSummary = await response.json();
+                    this.roomData.title = roomSummary.title || this.roomData.title;
+                    this.isHost = roomSummary.host_id === this.userId;
+                    this.roomData.isHost = this.isHost;
+                    localStorage.setItem('tvPlusRoom', JSON.stringify(this.roomData));
+                }
+            } catch (error) {
+                console.error('Error verifying room:', error);
+                // Try default room R1 as fallback
+                this.roomData = {
+                    roomId: 'R1',
+                    title: 'Friday Movie Night',
+                    isHost: false
+                };
+                this.roomId = 'R1';
+                this.isHost = false;
+                localStorage.setItem('tvPlusRoom', JSON.stringify(this.roomData));
+            }
         } else {
-            // Use default room for testing
+            // No room data, use default room R1
             this.roomData = {
-                roomId: 'room_1',
-                title: 'Akşam Film Gecesi',
+                roomId: 'R1',
+                title: 'Friday Movie Night',
                 isHost: false
             };
-            this.roomId = 'room_1';
+            this.roomId = 'R1';
             this.isHost = false;
             localStorage.setItem('tvPlusRoom', JSON.stringify(this.roomData));
-            console.log('Using default room: room_1');
         }
     }
 
-    init() {
+    async init() {
+        // Load user and room data first
+        await this.loadUserAndRoomData();
+        
         // Check if we have required data
         if (!this.userData || !this.roomData) {
             return;
@@ -458,19 +518,19 @@ class TVPlusApp {
         try {
             const response = await fetch(`/rooms/${this.roomId}/expenses`);
             const data = await response.json();
-            this.updateExpensesUI(data.expenses || []);
+            await this.updateExpensesUI(data.expenses || []);
             
             const balanceResponse = await fetch(`/rooms/${this.roomId}/balances`);
             const balanceData = await balanceResponse.json();
-            this.updateBalancesUI(balanceData.per_user || [], balanceData.totals || 0);
+            await this.updateBalancesUI(balanceData.per_user || [], balanceData.totals || 0);
         } catch (error) {
             console.error('Error loading expenses:', error);
-            this.updateExpensesUI([]);
-            this.updateBalancesUI([], 0);
+            await this.updateExpensesUI([]);
+            await this.updateBalancesUI([], 0);
         }
     }
 
-    updateExpensesUI(expenses) {
+    async updateExpensesUI(expenses) {
         const expensesList = document.getElementById('expenses-list');
         expensesList.innerHTML = '<h4 style="color: #fddb3a;">📋 Masraflar:</h4>';
         
@@ -479,12 +539,12 @@ class TVPlusApp {
             return;
         }
         
-        expenses.forEach(expense => {
+        for (const expense of expenses) {
             const div = document.createElement('div');
             div.className = 'expense-item';
             const weight = parseFloat(expense.weight);
             const weightText = weight === 1.0 ? '' : ` (x${weight.toFixed(1)})`;
-            const userName = this.getUserDisplayName(expense.user_id);
+            const userName = await this.getUserDisplayName(expense.user_id);
             div.innerHTML = `
                 <div>
                     <div style="font-weight: 600;">${expense.note}</div>
@@ -493,10 +553,10 @@ class TVPlusApp {
                 <span style="color: #fddb3a; font-weight: 600;">₺${parseFloat(expense.amount).toFixed(2)}</span>
             `;
             expensesList.appendChild(div);
-        });
+        }
     }
 
-    updateBalancesUI(balances, totals) {
+    async updateBalancesUI(balances, totals) {
         const balancesDiv = document.getElementById('balances');
         balancesDiv.innerHTML = '<h4 style="color: #fddb3a;">💰 Net Bakiyeler:</h4>';
         
@@ -505,7 +565,7 @@ class TVPlusApp {
             return;
         }
         
-        balances.forEach(balance => {
+        for (const balance of balances) {
             const div = document.createElement('div');
             div.className = 'balance-item';
             const net = parseFloat(balance.net);
@@ -514,7 +574,7 @@ class TVPlusApp {
             const color = net >= 0 ? '#28a745' : '#dc3545';
             const statusIcon = net >= 0 ? '✓' : '⚠';
             const statusText = net >= 0 ? 'Alacaklı' : 'Borçlu';
-            const userName = this.getUserDisplayName(balance.user_id);
+            const userName = await this.getUserDisplayName(balance.user_id);
             
             div.innerHTML = `
                 <div>
@@ -527,7 +587,7 @@ class TVPlusApp {
                 </div>
             `;
             balancesDiv.appendChild(div);
-        });
+        }
         
         // Add total summary
         const summaryDiv = document.createElement('div');
@@ -727,10 +787,14 @@ class TVPlusApp {
     handleWebSocketMessage(data) {
         switch (data.type) {
             case 'chat':
-                this.addChatMessage(this.getUserDisplayName(data.user_id), data.message);
+                this.getUserDisplayName(data.user_id).then(userName => {
+                    this.addChatMessage(userName, data.message);
+                });
                 break;
             case 'emoji':
-                this.addChatMessage(this.getUserDisplayName(data.user_id), data.emoji);
+                this.getUserDisplayName(data.user_id).then(userName => {
+                    this.addChatMessage(userName, data.emoji);
+                });
                 break;
             case 'play_pause':
                 // Sync play/pause state
@@ -745,13 +809,15 @@ class TVPlusApp {
                 break;
             case 'user_joined':
                 this.checkRoomStatus();
-                const joinedUserName = this.getUserDisplayName(data.user_id);
-                this.addChatMessage('Sistem', `${joinedUserName} odaya katıldı 👋`);
+                this.getUserDisplayName(data.user_id).then(joinedUserName => {
+                    this.addChatMessage('Sistem', `${joinedUserName} odaya katıldı 👋`);
+                });
                 break;
             case 'user_left':
                 this.checkRoomStatus();
-                const leftUserName = this.getUserDisplayName(data.user_id);
-                this.addChatMessage('Sistem', `${leftUserName} odadan ayrıldı 👋`);
+                this.getUserDisplayName(data.user_id).then(leftUserName => {
+                    this.addChatMessage('Sistem', `${leftUserName} odadan ayrıldı 👋`);
+                });
                 break;
             case 'vote_update':
                 this.loadVoteTally();
@@ -760,20 +826,29 @@ class TVPlusApp {
         }
     }
     
-    getUserDisplayName(userId) {
+    async getUserDisplayName(userId) {
         // If it's the current user, show their name
         if (userId === this.userId && this.userData && this.userData.name) {
             return this.userData.name;
         }
         
-        // Otherwise, try to extract a readable name from user_id
-        // Format: user_abc123 -> User ABC
-        if (userId.startsWith('user_')) {
-            const suffix = userId.replace('user_', '');
-            return `Kullanıcı ${suffix.substring(0, 3).toUpperCase()}`;
+        // Try to get user data from backend
+        try {
+            const response = await fetch('/api/users/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId })
+            });
+            
+            if (response.ok) {
+                const userData = await response.json();
+                return userData.name;
+            }
+        } catch (error) {
+            console.error('Error fetching user data:', error);
         }
         
-        // Default: just return the user_id
+        // Fallback: return user_id
         return userId;
     }
 
@@ -968,6 +1043,56 @@ class TVPlusApp {
                 updateHealthUI('error', 'Bağlantı Kesildi');
             }
         };
+    }
+    
+    redirectToLogin() {
+        console.log('Redirecting to login...');
+        localStorage.removeItem('tvPlusUser');
+        localStorage.removeItem('tvPlusRoom');
+        window.location.href = '/login';
+    }
+    
+    redirectToRoomSelection() {
+        console.log('Redirecting to room selection...');
+        localStorage.removeItem('tvPlusRoom');
+        // For now, redirect to login page - in a full app this would be a room selection page
+        window.location.href = '/login';
+    }
+    
+    // Room and User Management
+    async loadAvailableRooms() {
+        try {
+            const response = await fetch('/rooms');
+            const data = await response.json();
+            return data.rooms || [];
+        } catch (error) {
+            console.error('Error loading rooms:', error);
+            return [];
+        }
+    }
+    
+    async joinRoom(roomId) {
+        try {
+            const response = await fetch(`/rooms/${roomId}/summary`);
+            if (!response.ok) {
+                throw new Error('Room not found');
+            }
+            
+            const roomSummary = await response.json();
+            this.roomData = {
+                roomId: roomId,
+                title: roomSummary.title,
+                isHost: roomSummary.host_id === this.userId
+            };
+            this.roomId = roomId;
+            this.isHost = this.roomData.isHost;
+            
+            localStorage.setItem('tvPlusRoom', JSON.stringify(this.roomData));
+            return true;
+        } catch (error) {
+            console.error('Error joining room:', error);
+            return false;
+        }
     }
 }
 

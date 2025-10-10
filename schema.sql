@@ -1,65 +1,65 @@
--- Minimal schema inferred from provided screenshots
+-- SQLite schema for TV+ Social Watch
 -- Safe to run multiple times: uses IF NOT EXISTS
 
-create table if not exists public.users (
-  user_id varchar primary key,
-  name varchar,
-  avatar varchar
+CREATE TABLE IF NOT EXISTS users (
+  user_id TEXT PRIMARY KEY,
+  name TEXT,
+  avatar TEXT
 );
 
-create table if not exists public.rooms (
-  room_id varchar primary key,
-  title varchar,
-  start_at timestamp,
-  host_id varchar references public.users(user_id)
+CREATE TABLE IF NOT EXISTS rooms (
+  room_id TEXT PRIMARY KEY,
+  title TEXT,
+  start_at DATETIME,
+  host_id TEXT REFERENCES users(user_id)
 );
 
-create table if not exists public.catalog (
-  content_id varchar primary key,
-  title varchar,
-  type varchar,
-  duration_min int4,
-  tags text
+CREATE TABLE IF NOT EXISTS catalog (
+  content_id TEXT PRIMARY KEY,
+  title TEXT,
+  type TEXT,
+  duration_min INTEGER,
+  tags TEXT
 );
 
-create table if not exists public.expenses (
-  expense_id varchar primary key,
-  room_id varchar references public.rooms(room_id),
-  user_id varchar references public.users(user_id),
-  amount numeric,
-  note varchar,
-  weight numeric
+CREATE TABLE IF NOT EXISTS expenses (
+  expense_id TEXT PRIMARY KEY,
+  room_id TEXT REFERENCES rooms(room_id),
+  user_id TEXT REFERENCES users(user_id),
+  amount REAL,
+  note TEXT,
+  weight REAL
 );
 
-create table if not exists public.emojis (
-  room_id varchar references public.rooms(room_id),
-  user_id varchar references public.users(user_id),
-  emoji varchar,
-  created_at timestamp default now()
+CREATE TABLE IF NOT EXISTS emojis (
+  room_id TEXT REFERENCES rooms(room_id),
+  user_id TEXT REFERENCES users(user_id),
+  emoji TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
-create table if not exists public.chat (
-  room_id varchar references public.rooms(room_id),
-  user_id varchar references public.users(user_id),
-  message text,
-  created_at timestamp default now()
+CREATE TABLE IF NOT EXISTS chat (
+  room_id TEXT REFERENCES rooms(room_id),
+  user_id TEXT REFERENCES users(user_id),
+  message TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
-create table if not exists public.candidates (
-  room_id varchar references public.rooms(room_id),
-  content_id varchar references public.catalog(content_id)
+CREATE TABLE IF NOT EXISTS candidates (
+  room_id TEXT REFERENCES rooms(room_id),
+  content_id TEXT REFERENCES catalog(content_id)
 );
 
-create table if not exists public.votes (
-  room_id varchar references public.rooms(room_id),
-  content_id varchar references public.catalog(content_id),
-  user_id varchar references public.users(user_id)
+CREATE TABLE IF NOT EXISTS votes (
+  room_id TEXT REFERENCES rooms(room_id),
+  content_id TEXT REFERENCES catalog(content_id),
+  user_id TEXT REFERENCES users(user_id)
 );
 
-create table if not exists public.sync_events (
-  room_id varchar references public.rooms(room_id),
-  user_id varchar references public.users(user_id),
-  action varchar,
-  ts timestamp default now(),
-  position_sec int4
+CREATE TABLE IF NOT EXISTS sync_events (
+  room_id TEXT REFERENCES rooms(room_id),
+  user_id TEXT REFERENCES users(user_id),
+  action TEXT,
+  ts DATETIME DEFAULT CURRENT_TIMESTAMP,
+  position_sec INTEGER
 );

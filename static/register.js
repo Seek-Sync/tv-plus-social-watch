@@ -35,7 +35,7 @@ class RegisterManager {
         });
     }
 
-    createRoom() {
+    async createRoom() {
         if (!this.userData) {
             this.showNotification('Kullanıcı bilgileri bulunamadı. Lütfen tekrar giriş yapın.', 'error');
             setTimeout(() => {
@@ -44,31 +44,52 @@ class RegisterManager {
             return;
         }
 
-        // Generate a random room code
-        const roomCode = this.generateRoomCode();
-        
-        // Create room data
-        const roomData = {
-            roomId: roomCode,
-            hostId: this.userData.userId,
-            hostName: this.userData.name,
-            hostAvatar: this.userData.avatar,
-            isHost: true,
-            createdAt: new Date().toISOString()
-        };
-        
-        // Store room data
-        localStorage.setItem('tvPlusRoom', JSON.stringify(roomData));
-        
-        this.showNotification(`Oda oluşturuldu! Oda kodu: ${roomCode}`, 'success');
-        
-        // Redirect to main app after a short delay
-        setTimeout(() => {
-            window.location.href = '/app';
-        }, 2000);
+        try {
+            // Generate a random room code
+            const roomCode = this.generateRoomCode();
+            const startTime = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour from now
+            
+            // Create room via backend API
+            const response = await fetch('/rooms', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    id: roomCode,
+                    title: `${this.userData.name}'nin Odası`,
+                    start_time_utc: startTime,
+                    host_user_id: this.userData.user_id
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error('Room creation failed');
+            }
+
+            const roomData = {
+                roomId: roomCode,
+                title: `${this.userData.name}'nin Odası`,
+                isHost: true
+            };
+            
+            // Store room data
+            localStorage.setItem('tvPlusRoom', JSON.stringify(roomData));
+            
+            this.showNotification(`Oda oluşturuldu! Oda kodu: ${roomCode}`, 'success');
+            
+            // Redirect to main app after a short delay
+            setTimeout(() => {
+                window.location.href = '/app';
+            }, 2000);
+            
+        } catch (error) {
+            console.error('Room creation error:', error);
+            this.showNotification('Oda oluşturulurken bir hata oluştu. Lütfen tekrar deneyin.', 'error');
+        }
     }
 
-    joinRoom() {
+    async joinRoom() {
         const roomCode = document.getElementById('roomCode').value.trim().toUpperCase();
         
         if (!roomCode) {
@@ -84,25 +105,44 @@ class RegisterManager {
             return;
         }
 
-        // Create room data for joining
-        const roomData = {
-            roomId: roomCode,
-            hostId: null, // Will be determined when joining
-            hostName: null,
-            hostAvatar: null,
-            isHost: false,
-            joinedAt: new Date().toISOString()
-        };
-        
-        // Store room data
-        localStorage.setItem('tvPlusRoom', JSON.stringify(roomData));
-        
-        this.showNotification(`${roomCode} odasına katılıyorsunuz...`, 'success');
-        
-        // Redirect to main app after a short delay
-        setTimeout(() => {
-            window.location.href = '/app';
-        }, 1500);
+        try {
+            // Check if room exists via backend API
+            const response = await fetch(`/rooms/${roomCode}/summary`);
+            
+            if (!response.ok) {
+                // If room doesn't exist, try the default room R1
+                if (roomCode !== 'R1') {
+                    this.showNotification('Oda bulunamadı. Varsayılan oda R1 kullanılıyor.', 'info');
+                    document.getElementById('roomCode').value = 'R1';
+                    return this.joinRoom();
+                } else {
+                    throw new Error('Room not found');
+                }
+            }
+
+            const roomSummary = await response.json();
+            
+            // Create room data for joining
+            const roomData = {
+                roomId: roomCode,
+                title: roomSummary.title || 'TV+ Odası',
+                isHost: roomSummary.host_id === this.userData.user_id
+            };
+            
+            // Store room data
+            localStorage.setItem('tvPlusRoom', JSON.stringify(roomData));
+            
+            this.showNotification(`${roomCode} odasına katılıyorsunuz...`, 'success');
+            
+            // Redirect to main app after a short delay
+            setTimeout(() => {
+                window.location.href = '/app';
+            }, 1500);
+            
+        } catch (error) {
+            console.error('Room join error:', error);
+            this.showNotification('Oda bulunamadı veya katılırken bir hata oluştu.', 'error');
+        }
     }
 
     generateRoomCode() {

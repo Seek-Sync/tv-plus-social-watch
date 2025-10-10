@@ -30,6 +30,10 @@ async def lifespan(app: FastAPI):
     print("="*60 + "\n")
     
     try:
+        # Initialize database schema first
+        from app.services.db import init_database
+        await init_database()
+        
         async with get_cursor() as cur:
             # 1. Create users (matching PDF examples)
             print("👥 Creating users...")
@@ -117,6 +121,7 @@ app.include_router(room_router)
 app.include_router(vote_router)
 app.include_router(expense_router)
 app.include_router(chat_router)
+app.include_router(user_router)
 app.include_router(sync_router)
 app.include_router(db_router)
 

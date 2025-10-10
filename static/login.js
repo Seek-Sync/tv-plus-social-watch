@@ -33,7 +33,7 @@ class LoginManager {
         });
     }
 
-    handleLogin() {
+    async handleLogin() {
         const userName = document.getElementById('userName').value.trim();
         
         if (!userName) {
@@ -46,21 +46,39 @@ class LoginManager {
             return;
         }
 
-        // Store user data in localStorage
-        const userData = {
-            name: userName,
-            avatar: this.selectedAvatar,
-            userId: 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5)
-        };
-        
-        localStorage.setItem('tvPlusUser', JSON.stringify(userData));
-        
-        this.showNotification('Giriş başarılı! Yönlendiriliyorsunuz...', 'success');
-        
-        // Redirect to register page after a short delay
-        setTimeout(() => {
-            window.location.href = '/register';
-        }, 1500);
+        try {
+            // Register user with backend
+            const response = await fetch('/api/users/register', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    name: userName,
+                    avatar: this.selectedAvatar
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error('Registration failed');
+            }
+
+            const userData = await response.json();
+            
+            // Store user data in localStorage
+            localStorage.setItem('tvPlusUser', JSON.stringify(userData));
+            
+            this.showNotification('Kayıt başarılı! Uygulamaya yönlendiriliyorsunuz...', 'success');
+            
+            // Redirect to app after a short delay
+            setTimeout(() => {
+                window.location.href = '/app';
+            }, 1500);
+            
+        } catch (error) {
+            console.error('Registration error:', error);
+            this.showNotification('Kayıt sırasında bir hata oluştu. Lütfen tekrar deneyin.', 'error');
+        }
     }
 
     showNotification(message, type = 'info') {
