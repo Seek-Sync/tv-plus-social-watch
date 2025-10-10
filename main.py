@@ -13,6 +13,7 @@ from app.api.vote_routes import router as vote_router
 from app.api.expense_routes import router as expense_router
 from app.api.chat_routes import router as chat_router
 from app.api.user_routes import router as user_router
+from app.api.sync_routes import router as sync_router
 from app.api import router as db_router
 from app.core.config import settings
 from app.websockets.room_manager import RoomManager
@@ -30,13 +31,13 @@ async def lifespan(app: FastAPI):
     
     try:
         async with get_cursor() as cur:
-            # 1. Create users
+            # 1. Create users (matching PDF examples)
             print("👥 Creating users...")
             users = [
-                ("user_1", "Ali", "👨"),
-                ("user_2", "Ayşe", "👩"),
-                ("user_3", "Mehmet", "🧑"),
-                ("host_1", "Moderatör", "👑")
+                ("U1", "Ayşe", "u1.png"),
+                ("U2", "Ali", "u2.png"),
+                ("U3", "Deniz", "u3.png"),
+                ("U4", "Mert", "u4.png")
             ]
             for user_id, name, avatar in users:
                 await cur.execute(
@@ -45,12 +46,12 @@ async def lifespan(app: FastAPI):
                 )
             print(f"   ✅ {len(users)} users added")
             
-            # 2. Create catalog
+            # 2. Create catalog (matching PDF examples)
             print("\n🎬 Creating catalog...")
             catalog = [
-                ("interstellar", "Yıldızlararası", "movie", 169, "bilim-kurgu,dram,macera"),
-                ("fight_club", "Fight Club", "movie", 139, "dram,gerilim,aksiyon"),
-                ("star_wars", "Star Wars", "movie", 121, "bilim-kurgu,macera,fantazi")
+                ("T100", "Interstellar", "movie", 169, "sci-fi;space"),
+                ("T200", "The Office", "series", 22, "comedy;workplace"),
+                ("T300", "Derby Match", "sports", 120, "football;live")
             ]
             for content_id, title, content_type, duration, tags in catalog:
                 await cur.execute(
@@ -59,21 +60,21 @@ async def lifespan(app: FastAPI):
                 )
             print(f"   ✅ {len(catalog)} movies added to catalog")
             
-            # 3. Create room
+            # 3. Create room (matching PDF example)
             print("\n🏠 Creating room...")
             start_time = datetime.now() + timedelta(hours=1)
             await cur.execute(
                 "INSERT INTO rooms (room_id, title, start_at, host_id) VALUES (%s, %s, %s, %s) ON CONFLICT (room_id) DO UPDATE SET title = EXCLUDED.title, start_at = EXCLUDED.start_at",
-                ("room_1", "Akşam Film Gecesi", start_time, "host_1")
+                ("R1", "Friday Movie Night", start_time, "U1")
             )
-            print("   ✅ room_1 created")
+            print("   ✅ R1 created")
             
-            # 4. Create candidates (voting options)
+            # 4. Create candidates (voting options, matching PDF)
             print("\n🗳️  Creating voting candidates...")
             candidates = [
-                ("room_1", "interstellar"),
-                ("room_1", "fight_club"),
-                ("room_1", "star_wars")
+                ("R1", "T100"),
+                ("R1", "T200"),
+                ("R1", "T300")
             ]
             for room_id, content_id in candidates:
                 await cur.execute(
@@ -88,9 +89,9 @@ async def lifespan(app: FastAPI):
             print("✅ DATABASE INITIALIZED SUCCESSFULLY!")
             print("="*60)
             print("\n📊 Available data:")
-            print(f"   - {len(users)} users")
-            print(f"   - {len(catalog)} movies")
-            print(f"   - 1 room (room_1)")
+            print(f"   - {len(users)} users (U1-U4)")
+            print(f"   - {len(catalog)} content items (T100-T300)")
+            print(f"   - 1 room (R1: Friday Movie Night)")
             print(f"   - {len(candidates)} voting candidates")
             print("\n🎉 Ready to use at: http://localhost:8000/app\n")
             
@@ -116,6 +117,7 @@ app.include_router(room_router)
 app.include_router(vote_router)
 app.include_router(expense_router)
 app.include_router(chat_router)
+app.include_router(sync_router)
 app.include_router(db_router)
 
 

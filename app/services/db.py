@@ -23,13 +23,20 @@ def _build_conn_kwargs() -> dict:
             "port": settings.db_port,
             "dbname": settings.db_database,
             "sslmode": "require",
+            "connect_timeout": 10,
         }
     if settings.database_url:
-        return {"conninfo": settings.database_url, "sslmode": "require"}
+        return {
+            "conninfo": settings.database_url,
+            "connect_timeout": 10,
+        }
     # Fallback to env DATABASE_URL if not captured
     url = os.getenv("DATABASE_URL")
     if url:
-        return {"conninfo": url, "sslmode": "require"}
+        return {
+            "conninfo": url,
+            "connect_timeout": 10,
+        }
     raise RuntimeError("Database configuration missing: set DB_* or DATABASE_URL")
 
 

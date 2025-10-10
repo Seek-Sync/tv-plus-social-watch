@@ -74,6 +74,14 @@ class RoomManager:
         """Handle incoming WebSocket message"""
         message_type = message_data.get("type")
         
+        # Handle video sync events
+        if message_type == "video_sync":
+            action = message_data.get("action")
+            position = message_data.get("position", 0)
+            if action in ["play", "pause", "seek"]:
+                await self.sync_video_state(room_id, user_id, action, position)
+            return
+        
         if message_type in ["chat", "emoji"]:
             # Apply rate limiting
             if not self.check_rate_limit(user_id):
@@ -98,6 +106,19 @@ class RoomManager:
 
     async def sync_video_state(self, room_id: str, user_id: str, action: str, position: int) -> None:
         """Sync video playback state across room"""
+        # Store sync event in database
+        from app.services.db import get_cursor
+        try:
+            async with get_cursor() as cur:
+                await cur.execute(
+                    "INSERT INTO sync_events (room_id, user_id, action, ts, position_sec) VALUES (%s, %s, %s, %s, %s)",
+                    (room_id, user_id, action, datetime.now(), position)
+                )
+                await cur.connection.commit()
+        except Exception as e:
+            print(f"Failed to store sync event: {e}")
+        
+        # Broadcast to all users in room
         await self.broadcast_to_room(room_id, {
             "type": "video_sync",
             "action": action,
